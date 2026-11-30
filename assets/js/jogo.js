@@ -441,6 +441,30 @@ function onlineFailure(message) {
   start.focus();
 }
 
+function cacheCars(session, batch) {
+  for (const [key, wagon] of Object.entries(batch)) {
+    const number = Number(key);
+    if (number < session.number - 1 || session.cars.has(number)) continue;
+    session.cars.set(number, {
+      color: wagon.vli === true ? vliPalette : palette[wagon.paletteIndex],
+      vli: wagon.vli === true,
+      residue: wagon.residue.map(piece => ({ ...piece, pattern: residuePatterns[piece.patternIndex] }))
+    });
+  }
+}
+
+function replenishCars(session, now) {
+  if (session.refilling || session.missed || now < session.retryAt ||
+      session.cars.has(session.accepted + 6)) return;
+  session.refilling = true;
+  rankingOnline.replenish().then(({ fila }) => {
+    if (phase === 'running' && online === session) cacheCars(session, fila);
+  }).catch(error => {
+    if (phase !== 'running' || online !== session) return;
+    session.retryAt = rankingOnline.now() + (error.status === 429 ? 1500 : 500);
+  }).finally(() => { session.refilling = false; });
+}
+
 function onlineFrame(session) {
   if (phase !== 'running' || online !== session) return;
   const now = rankingOnline.now();
@@ -450,35 +474,8 @@ function onlineFrame(session) {
   }
   const interval = intervalFor(session.number);
   const position = Math.max(entryY, zoneStart + (now - session.opens) * wagonSpacing / interval);
-  const nextOpens = session.opens + interval;
-  for (const [number, opens] of [[session.number, session.opens], [session.number + 1, nextOpens]]) {
-    if (now < opens - openingLeadMs - 175 || now < (session.retryAt.get(number) ?? 0) ||
-        session.missed || session.cars.has(number) || session.requesting.has(number)) continue;
-    session.requesting.add(number);
-    rankingOnline.reveal(number).then(({ vagao, fecha }) => {
-      if (online !== session || phase !== 'running' || session.missed) return;
-      session.cars.set(number, {
-        color: vagao.vli === true ? vliPalette : palette[vagao.paletteIndex],
-        vli: vagao.vli === true,
-        residue: vagao.residue.map(piece => ({ ...piece, pattern: residuePatterns[piece.patternIndex] })),
-        closes: fecha
-      });
-      session.retryAt.delete(number);
-    }).catch(error => {
-      if (online !== session || phase !== 'running' || session.missed) return;
-      if (error.data?.erro === 'cedo' || number !== session.number) {
-        session.retryAt.set(number, rankingOnline.now() + 150);
-      } else if (error.data?.erro === 'janela_expirada') {
-        session.missed = true;
-        setActive(null);
-        setStatus('Vagão sem resposta');
-      } else {
-        onlineFailure('Partida encerrada. A conexão caiu antes de carregar o próximo vagão.');
-      }
-    }).finally(() => { session.requesting.delete(number); });
-  }
-  const currentCar = session.cars.get(session.number);
-  const closes = currentCar?.closes ?? session.opens + Math.floor(wagonHeight * interval / wagonSpacing);
+  replenishCars(session, now);
+  const closes = session.opens + Math.floor(wagonHeight * interval / wagonSpacing);
   if (now >= closes && !session.pending && session.accepted < session.number && !session.missed) {
     session.missed = true;
     setActive(null);
@@ -487,23 +484,24 @@ function onlineFrame(session) {
   const eligible = now >= session.opens && now < closes && !session.missed &&
     !session.pending && session.accepted < session.number && session.cars.has(session.number);
   if (eligible && !active) {
-    setActive({ number: session.number });
+    setActive({ number: session.number, closes });
     setStatus('Inspecione o interior');
   } else if (!eligible && active) {
     setActive(null);
   }
-  wagons = [-1, 0, 1].map(offset => {
+  wagons = [];
+  for (const offset of [-1, 0, 1]) {
     const number = session.number - offset;
+    const y = position + offset * wagonSpacing;
+    if (number < 1 || y < entryY || y >= canvas.height + 12) continue;
     const car = session.cars.get(number);
-    return {
-      number, y: position + offset * wagonSpacing,
-      color: car?.color ?? palette[1],
-      residue: car?.residue ?? [],
-      vli: car?.vli ?? false,
-      openingLead: openingLeadMs * wagonSpacing / interval,
-      waiting: !car && number >= session.number
-    };
-  }).filter(wagon => wagon.number > 0 && wagon.y >= entryY && wagon.y < canvas.height + 12);
+    if (!car) {
+      if (session.missed) continue;
+      onlineFailure('Partida encerrada. A conexão não carregou os próximos vagões a tempo.');
+      return;
+    }
+    wagons.push({ ...car, y, openingLead: openingLeadMs * wagonSpacing / interval });
+  }
   session.cars.delete(session.number - 3);
   updateTurn(Math.max(1, session.number + (position - zoneStart) / wagonSpacing));
   draw();
@@ -514,7 +512,7 @@ function onlineFrame(session) {
 async function classifyOnline(approved) {
   const session = online;
   const number = active.number;
-  if (rankingOnline.now() >= session.cars.get(number).closes) return;
+  if (rankingOnline.now() >= active.closes) return;
   session.pending = true;
   setActive(null);
   try {
@@ -548,7 +546,7 @@ start.addEventListener('click', async () => {
   start.disabled = true;
   setStatus('Conectando ao jogo online…');
   try {
-    await rankingOnline.start();
+    const batch = await rankingOnline.start();
     score = 0;
     get('score').textContent = score;
     wagons = [];
@@ -557,9 +555,10 @@ start.addEventListener('click', async () => {
     draw();
     const session = {
       number: 1, opens: rankingOnline.firstOpening(),
-      accepted: 0, retryAt: new Map(), cars: new Map(),
-      requesting: new Set(), pending: false, missed: false
+      accepted: 0, retryAt: 0, cars: new Map(),
+      refilling: false, pending: false, missed: false
     };
+    cacheCars(session, batch);
     online = session;
     phase = 'running';
     start.hidden = true;

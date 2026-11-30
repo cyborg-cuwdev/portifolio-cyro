@@ -25,15 +25,26 @@ const rankingOnline = (() => {
   }
 
   async function start() {
-    const sent = performance.now();
-    const data = await request('iniciar');
-    if (!/^[a-f0-9]{64}$/.test(data.token ?? '') ||
-        !Number.isFinite(data.agora) || !Number.isFinite(data.inicio)) {
-      throw new Error('sessao_invalida');
+    const preparing = performance.now();
+    const prepared = await request('preparar');
+    const prepareRtt = performance.now() - preparing;
+    if (!/^[a-f0-9]{64}$/.test(prepared.token ?? '') ||
+        !prepared.fila || ![1, 2, 3, 4, 5, 6].every(n => prepared.fila[n])) {
+      throw new Error('reserva_invalida');
     }
-    clockOffset = data.agora - (sent + performance.now()) / 2;
-    startsAt = data.inicio;
-    token = data.token;
+
+    const antecedencia = Math.min(5500, Math.max(900, Math.ceil(prepareRtt * 2 + 400)));
+    const sent = performance.now();
+    const scheduled = await request('largar', { token: prepared.token, antecedencia });
+    const received = performance.now();
+    if (!Number.isFinite(scheduled.agora) || !Number.isFinite(scheduled.inicio) ||
+        scheduled.inicio - scheduled.agora <= received - sent) {
+      throw new Error('largada_atrasada');
+    }
+    clockOffset = scheduled.agora - (sent + received) / 2;
+    startsAt = scheduled.inicio;
+    token = prepared.token;
+    return prepared.fila;
   }
 
   async function decide(numero, aprovar) {
@@ -50,7 +61,7 @@ const rankingOnline = (() => {
     start,
     now: () => performance.now() + clockOffset,
     firstOpening: () => startsAt + Math.floor(342 * 2000 / 356),
-    reveal: numero => request('revelar', { token, numero }),
+    replenish: () => request('reserva', { token }),
     decide,
     publish: apelido => request('publicar', { token, apelido }),
     load: () => request('consultar')
