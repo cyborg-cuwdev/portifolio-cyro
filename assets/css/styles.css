@@ -118,3 +118,25 @@
 @media (max-width: 540px) {
   .home-mosaic .card-jogo { width: calc((100% - 10px) / 2); height: 180px; }
 }
+
+/* Twins integration: same game-card geometry, same site menu. */
+.home-mosaic .card-twins > img { image-rendering: auto; object-position: center; }
+#jogos { scroll-margin-top: 24px; }
+.full-menu nav { min-height:0; overflow-y:auto; justify-content:safe center; }
+.full-menu nav .menu-games { display:flex; flex-direction:column; gap:6px; }
+.full-menu nav .menu-games-sub { display:flex; flex-direction:column; gap:4px; padding-left:44px; }
+.full-menu nav .menu-games-sub a { font-size:clamp(.95rem,1.8vw,1.35rem); letter-spacing:-.025em; gap:12px; }
+.full-menu nav .menu-games-sub a span { font-size:.65rem; }
+@media (min-width:851px) {
+  .home-mosaic .card-olhares { grid-row:3 / span 2; }
+  .home-mosaic .card-twins { grid-column:3; grid-row:4; }
+}
+@media (max-width:850px) {
+  .home-mosaic .card-jogo { grid-column:auto; grid-row:auto; width:100%; justify-self:stretch; }
+}
+@media (max-height:780px) {
+  .full-menu nav > a,.full-menu nav .menu-games > a { font-size:clamp(1.6rem,5vh,3.25rem); }
+}
+@media (max-width:540px) {
+  .full-menu nav .menu-games-sub { padding-left:32px; }
+}

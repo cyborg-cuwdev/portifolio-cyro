@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#eee4f2">
+<title>Twins — v0.27</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
+body{font-family:system-ui;background:#eee4f2}
+#game{position:fixed;inset:0;overflow:hidden;touch-action:none;background:var(--bg);transition:background 900ms;isolation:isolate}
+#field{position:absolute;inset:0 0 calc(118px + env(safe-area-inset-bottom)) 0;touch-action:none}
+#dock{position:absolute;bottom:calc(20px + env(safe-area-inset-bottom));left:0;width:100%;height:88px;display:flex;align-items:center;justify-content:center;gap:clamp(24px, 12vw, 48px);z-index:3;pointer-events:none}
+#glass{position:absolute;left:-64px;top:0;width:calc(100% + 128px);height:100%;overflow:visible;pointer-events:none;filter:drop-shadow(7px 9px 2px rgba(55,38,54,.35))}
+button{border:0;background:none;padding:0;cursor:pointer;touch-action:none;pointer-events:auto;position:relative}
+#insert{background:#fff;border-radius:50%;box-shadow:7px 9px 3px rgba(52,38,54,.35), 2px 3px 1px rgba(52,38,54,.15), 0 1px 0 rgba(255,255,255,.72) inset}
+#insert.held-insert{opacity:0}
+.subject.held .paper{z-index:1}
+#insert{width:54px;height:54px;flex:none}
+#arrow,#target{width:44px;height:44px;display:grid;place-items:center;border-radius:50%}
+#arrow{color:#e98a35;transition:background .24s,color .24s, box-shadow .24s}
+#arrow.active{background:#e98a35;color:white;box-shadow:5px 7px 2px rgba(125,68,24,.38)}
+#arrow svg{width:27px;height:27px;filter:drop-shadow(2px 3px 1px rgba(52,38,54,.30))}
+#target{pointer-events:auto;transition:transform .18s ease, box-shadow .18s ease}
+#target:active{transform:scale(.96)}
+#target:after{content:'';width:19px;height:19px;border-radius:50%;background:var(--target);transition:background .8s;box-shadow:4px 5px 2px rgba(52,38,54,.32)}
+.subject{position:absolute;width:0;height:0;transform:translate(-50%,-50%);touch-action:none}
+.paper{background:#fff;border-radius:50%;box-shadow:none;position:absolute;width:54px;height:54px;left:-27px;top:-27px;touch-action:none;transition:transform .25s ease, opacity .22s linear}
+.twin{position:absolute;width:36px;height:36px;transform:translate(-50%,-50%);display:grid;place-items:center;touch-action:none;pointer-events:auto;opacity:0;transition:opacity .28s ease}
+.twin:not(.live){pointer-events:none}.twin.live{opacity:1}
+.twin:after{content:'';width:19px;height:19px;border-radius:50%;background:var(--tone);transition:background .42s,transform .18s;box-shadow:none}
+.erasing .twin:active:after{transform:scale(.7)}
+.ghost{position:absolute;width:46px;height:46px;border-radius:50%;background:white;box-shadow:none;transform:translate(-50%,-50%);pointer-events:none;z-index:8}
+#hint{position:absolute;top:43%;left:0;right:0;text-align:center;color:#493d4b;opacity:0;pointer-events:none;font-size:13px;letter-spacing:.02em;transition:opacity .35s}
+#hint.show{opacity:.48}
+.flying-twin{position:fixed;width:19px;height:19px;border-radius:50%;pointer-events:none;z-index:10;background:var(--target);transform:translate(-50%,-50%);box-shadow:none}
+.subject.appear .paper{animation:bubble .54s cubic-bezier(.22,.9,.22,1)}
+@keyframes bubble{0%{transform:scale(.60)}36%{transform:scale(1.16)}64%{transform:scale(.92)}100%{transform:scale(1)}}
+.twin.shake:after{animation:shake .38s ease-in-out}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-3px)}50%{transform:translateX(3px)}75%{transform:translateX(-2px)}}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* Tutorial overlay; the original game geometry and physics are preserved. */
+#dock{animation:dockEnter .85s cubic-bezier(.2,.8,.2,1) both}
+@keyframes dockEnter{from{transform:translateY(160px);opacity:0}to{transform:translateY(0);opacity:1}}
+#tutorialButton{position:absolute;top:calc(12px + env(safe-area-inset-top));right:18px;height:44px;z-index:4;color:var(--tutorialInk);font:500 11px system-ui;letter-spacing:.16em;background:none;box-shadow:none}
+#veil{position:absolute;inset:0;z-index:20;opacity:0;transition:opacity .42s ease;pointer-events:none;touch-action:none}
+#veil.on{opacity:1;pointer-events:auto}
+#veil svg{width:100%;height:100%;display:block}
+#hint{position:absolute;z-index:21;top:auto;bottom:auto;left:20px;right:20px;line-height:1.5;font-size:16px;font-weight:500;text-wrap:balance;color:var(--tutorialInk);opacity:0;transform:translateY(12px);transition:opacity .25s ease,transform .25s ease;pointer-events:none;text-align:center}
+#hint.show{opacity:1;transform:translateY(0)}
+#hint.leaving{opacity:0;transform:translateY(-12px)}
+#hint.covered{color:white;text-shadow:0 1px 2px #0003}
+#hint small{display:block;font-size:12px;font-weight:400;margin-top:12px;opacity:.8}
+@media(prefers-reduced-motion:reduce){#dock{animation-duration:.01ms}#veil,#hint{transition-duration:.01ms}}
+#resetButton{position:absolute;right:18px;bottom:calc(116px + env(safe-area-inset-bottom));width:44px;height:44px;border-radius:50%;background:var(--tutorialInk);color:white;display:grid;place-items:center;z-index:5;opacity:0;transform:translateY(150px);pointer-events:none;transition:transform .55s cubic-bezier(.2,.8,.2,1),opacity .35s ease;box-shadow:3px 4px 2px #0002}
+#resetButton.visible{opacity:1;transform:translateY(0);pointer-events:auto}#resetButton svg{width:22px;height:22px}
+</style>
+</head>
+<body>
+<main id="game" aria-label="Twins, jogo de cores">
+  <div id="field"></div>
+  <div id="hint" role="status" aria-live="polite"></div>
+  <button id="tutorialButton" aria-label="Repetir tutorial">TUTORIAL</button>
+  <button id="resetButton" aria-label="Limpar o Meio e recomeçar" aria-hidden="true" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/></svg></button>
+  <div id="dock">
+    <svg id="glass" viewBox="-64 0 488 96" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="white" stop-opacity=".52"/>
+          <stop offset=".38" stop-color="white" stop-opacity=".19"/>
+          <stop offset=".52" stop-color="white" stop-opacity=".06"/>
+          <stop offset=".85" stop-color="white" stop-opacity=".14"/>
+          <stop offset="1" stop-color="white" stop-opacity=".48"/>
+        </linearGradient>
+        <linearGradient id="rim" x1="0" y1="0" x2=".28" y2="1">
+          <stop stop-color="white" stop-opacity=".98"/>
+          <stop offset=".46" stop-color="white" stop-opacity=".78"/>
+          <stop offset=".72" stop-color="#47364d" stop-opacity=".18"/>
+          <stop offset="1" stop-color="white" stop-opacity=".86"/>
+        </linearGradient>
+        <linearGradient id="shine" x1="0" y1="0" x2="1" y2=".35">
+          <stop stop-color="white" stop-opacity=".88"/>
+          <stop offset=".48" stop-color="white" stop-opacity=".48"/>
+          <stop offset="1" stop-color="white" stop-opacity=".05"/>
+        </linearGradient>
+        <clipPath id="glassClip"><path d="M-64 41 H42 C80 41 84 17 132 15 Q180 12 228 15 C276 17 280 41 318 41 H424 V55 H318 C280 55 276 79 228 81 Q180 84 132 81 C84 79 80 55 42 55 H-64Z"/></clipPath>
+      </defs>
+      <path d="M-64 41 H42 C80 41 84 17 132 15 Q180 12 228 15 C276 17 280 41 318 41 H424 V55 H318 C280 55 276 79 228 81 Q180 84 132 81 C84 79 80 55 42 55 H-64Z" fill="url(#g)" stroke="url(#rim)" stroke-width="1.5"/>
+      <g clip-path="url(#glassClip)" fill="none" stroke-linecap="round">
+        <path d="M-64 43 H42 C80 43 84 19 132 17 Q180 14 228 17 C276 19 280 43 318 43 H424" stroke="url(#shine)" stroke-width="2"/>
+        <path d="M-64 53 H42 C80 53 84 77 132 79 Q180 82 228 79 C276 77 280 53 318 53 H424" stroke="white" stroke-opacity=".45" stroke-width="1"/>
+        <path d="M-64 56 H42 C80 56 84 80 132 82 Q180 85 228 82 C276 80 280 56 318 56 H424" stroke="#46344b" stroke-opacity=".16" stroke-width="3"/>
+      </g>
+    </svg>
+    <button id="arrow" aria-label="Ativar exclusão de Gêmeos" aria-pressed="false"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M25 6 7 25 M7 16v9h9 M18 6l1 7 7 1"/></svg></button>
+    <button id="insert" aria-label="Arraste o Integrador para o Meio"></button>
+    <button id="target" aria-label="Confirmar tonalidade do Alvo"></button>
+  </div>
+  <div id="veil" aria-label="Continuar tutorial"><svg xmlns="http://www.w3.org/2000/svg"><defs><mask id="spotMask" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%"><rect width="100%" height="100%" fill="white"/><circle id="spot" cx="0" cy="0" r="0" fill="black"/></mask></defs><rect width="100%" height="100%" fill="var(--veilColor)" fill-opacity=".76" mask="url(#spotMask)"/></svg></div>
+</main>
+<script>
+'use strict';
+const game=document.querySelector('#game'), field=document.querySelector('#field'), insert=document.querySelector('#insert'), arrow=document.querySelector('#arrow'), hint=document.querySelector('#hint');
+let subjects=[], hue=280, goal=7, round=0, active=false, won=false, drag=null, advanceTimer=null, rafId=0;
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const count=()=>subjects.reduce((n,s)=>n+s.twins.size,0);
+function color(n){let d=5/Math.max(5,n);if(n<5)d=1+(5-n)*.075;return `hsl(${hue} ${Math.max(0,Math.min(83,78*d))}% ${Math.max(2,100-88*d)}%)`}
+function setArrow(v){active=v;arrow.classList.toggle('active',v);field.classList.toggle('erasing',v);arrow.setAttribute('aria-pressed',String(v))}
+function update(){game.style.setProperty('--tone',color(count()));refreshReset();tutorial()}
+const veil=document.querySelector('#veil'), spot=document.querySelector('#spot'), tutorialButton=document.querySelector('#tutorialButton');
+const resetButton=document.querySelector('#resetButton');
+let resetUnlocked=false;
+function refreshReset(){
+ if(subjects.filter(s=>s.committed).length>=6&&!drag&&!teaching&&!won)resetUnlocked=true;
+ const visible=resetUnlocked&&!teaching&&!won;
+ resetButton.classList.toggle('visible',visible);resetButton.disabled=!visible;resetButton.setAttribute('aria-hidden',String(!visible));
+}
+resetButton.addEventListener('click',()=>{if(won||drag||teaching||!resetUnlocked)return;field.replaceChildren();subjects=[];resetUnlocked=false;setArrow(false);update()});
+const storageKey='twins.tutorial.completed.v1';
+let teaching=false, step='off', tutorialMessage='', textRevision=0, stableSince=0, tutorialErrorUntil=0, displayedStep='off', transitioning=false;
+let seen=false;try{seen=localStorage.getItem(storageKey)==='1'}catch(e){}
+const stages={
+ intro:{text:'Esse é o Integrador.',focus:'insert',next:'first',small:true},
+ first:{text:'Arraste o Integrador para o Meio.'},
+ attract:{text:'Os Gêmeos são atraídos pelo Assunto.'},
+ twins:{text:'Esses são os Gêmeos.',focus:'twin',next:'second'},
+ second:{text:'Arraste outro Integrador.'},
+ secondwait:{text:''},
+ more:{text:'Arraste mais um Integrador.'},
+ morewait:{text:''},
+ lighter:{text:'Mais Gêmeos deixam a cor de todos mais clara.',focus:'twin',next:'targetintro'},
+ targetintro:{text:'Esse é o Alvo. Os Gêmeos devem ficar com a cor idêntica à dele.',focus:'target',next:'arrowintro'},
+ arrowintro:{text:'Toque na flecha laranja. Ela permite excluir Gêmeos e escurecer a cor.',focus:'arrow'},
+ erase:{text:()=>{const n=count()-goal;return n===1?'Toque em um Gêmeo para igualar a cor ao Alvo.':`Toque em ${['zero','um','dois','três','quatro'][n]||n} Gêmeos, um por vez, para igualar a cor ao Alvo.`}},
+ confirm:{text:'As cores estão iguais. Toque no Alvo para confirmar.'}
+};
+function focusElement(){const f=stages[displayedStep]?.focus;if(f==='twin'){return subjects.flatMap(s=>[...s.twins.values()]).find(t=>t.live)?.el}return f?document.getElementById(f):null}
+function layoutTutorial(){
+ if(!teaching)return;
+ const el=focusElement(), r=el?.getBoundingClientRect();
+ if(r){const cx=r.left+r.width/2,cy=r.top+r.height/2;const radius=displayedStep==='intro'?33:displayedStep==='arrowintro'?23:14;
+ spot.setAttribute('cx',cx);spot.setAttribute('cy',cy);spot.setAttribute('r',radius);
+ const height=hint.offsetHeight||60;let top=cy-radius-height-26;
+ if(top<60)top=cy+radius+22;
+ hint.style.top=Math.max(12,Math.min(game.clientHeight-height-12,top))+'px';
+ }else{hint.style.top='';hint.style.bottom='calc(135px + env(safe-area-inset-bottom))'}
+ if(r)hint.style.bottom='auto';
+}
+function showStep(next){
+ if(step===next&&next!=='off')return;
+ step=next;stableSince=0;const data=stages[next];const revision=++textRevision;
+ transitioning=true;hint.classList.remove('show');hint.classList.add('leaving');
+ // Keep the old text in its old position until it has completely faded.
+ setTimeout(()=>{
+  if(revision!==textRevision)return;
+  displayedStep=next;
+  veil.classList.toggle('on',!!data?.focus);hint.classList.toggle('covered',!!data?.focus);
+  hint.textContent=data?(typeof data.text==='function'?data.text():data.text):'';
+  if(data?.small){const small=document.createElement('small');small.textContent='clique para continuar';hint.append(small)}
+  hint.classList.remove('leaving');layoutTutorial();
+  requestAnimationFrame(()=>{if(revision!==textRevision)return;if(hint.textContent)hint.classList.add('show');transitioning=false;});
+ },reduced?0:260);
+}
+function tutorial(){
+ if(!teaching||won)return;
+ layoutTutorial();
+ if(transitioning)return;
+ if(['attract','secondwait','morewait'].includes(step)){
+ const ts=subjects.flatMap(s=>[...s.twins.values()]);
+ const settled=!drag&&ts.length>0&&ts.every(t=>t.live&&t.phase==='settled'&&Math.hypot(t.vx,t.vy)<8);
+ if(!settled)stableSince=0;else{if(!stableSince)stableSince=performance.now();if(performance.now()-stableSince>350){
+ if(step==='attract')showStep('twins');
+ else if(step==='secondwait')showStep('lighter');
+ else showStep(count()<goal?'more':'targetintro');
+ }}
+ }
+}
+function startTutorial(){
+ if(won||drag)return;
+ teaching=true;if(subjects.length||seen||step!=='off')newRound();showStep('intro');
+}
+function completeTutorial(){teaching=false;seen=true;try{localStorage.setItem(storageKey,'1')}catch(e){}showStep('off')}
+veil.addEventListener('click',e=>{
+ if(!teaching||transitioning)return;
+ if(step==='arrowintro'){const r=arrow.getBoundingClientRect();if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom){if(count()===goal){setArrow(false);showStep('confirm')}else{setArrow(true);showStep('erase')}}return}
+ const next=step==='lighter'&&count()<goal?'more':stages[step]?.next;if(next)showStep(next);
+});
+tutorialButton.addEventListener('click',startTutorial);
+function bounds(x,y){const r=field.getBoundingClientRect();const m=Math.min(66,r.width/2,r.height/2);return{x:Math.min(r.width-m,Math.max(m,x)),y:Math.min(r.height-m,Math.max(m,y))}}
+function place(s,x,y,free=false){const p=free?{x,y}:bounds(x,y);const prevX=s.x??p.x, prevY=s.y??p.y;s.vx=(p.x-prevX);s.vy=(p.y-prevY);s.x=p.x;s.y=p.y;s.el.style.left=p.x+'px';s.el.style.top=p.y+'px'}
+function makeTwin(subject,id,index){
+  const el=document.createElement('button');
+  el.className='twin'; el.setAttribute('aria-label','Gêmeo');
+  const t={id,el,x:0,y:0,vx:0,vy:0,live:false,phase:'waiting',release:performance.now()+(70+index*410)/MOTION_SPEED};
+  el.addEventListener('click',()=>{
+    if(!active||won||!t.live||!subject.twins.has(id)||(teaching&&step!=='erase'))return;
+    el.remove(); subject.twins.delete(id);
+    if(!subject.twins.size){subject.el.remove(); subjects=subjects.filter(a=>a!==subject)}
+    update();
+    if(teaching&&step==='erase'&&count()===goal){setArrow(false);showStep('confirm')}
+  });
+  subject.twins.set(id,t); subject.el.append(el);
+  return t;
+}
+function add(x,y,free=false){
+  if(won)return;
+  const el=document.createElement('div'); el.className='subject appear';
+  const paper=document.createElement('button'); paper.className='paper'; paper.setAttribute('aria-label','Mover Assunto');
+  el.append(paper);
+  const s={el, paper, twins:new Map(), x, y, vx:0, vy:0, committed:!free};
+  field.append(el); subjects.push(s); place(s,x,y,free);
+  for(let i=0;i<5;i++) makeTwin(s, i, i);
+  paper.addEventListener('pointerdown',e=>{
+    if(won||active||drag||(teaching&&stages[step]?.focus))return;
+    e.preventDefault(); paper.setPointerCapture(e.pointerId);
+    drag={type:'move',id:e.pointerId,s,dx:e.clientX-s.x,dy:e.clientY-s.y,lastX:e.clientX,lastY:e.clientY};
+  });
+  update();
+  return s;
+}
+// World-space physics, fixed substeps, no angular targets or idle rotation.
+const R=48, PAPER_MIN=38, DIAM=19.5, MOTION_SPEED=1.2478125;
+let victoryTarget=null, victoryDeadline=null;
+let previousFrame=performance.now(), accumulator=0;
+function separate(a,b,min){
+  let dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);
+  if(d>=min)return;
+  if(d<.0001){dx=1;dy=0;d=1;}
+  const nx=dx/d,ny=dy/d,push=(min-d)*.5;
+  a.x-=nx*push;a.y-=ny*push;b.x+=nx*push;b.y+=ny*push;
+  const closing=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;
+  if(closing<0){const impulse=-closing*.5;a.vx-=nx*impulse;a.vy-=ny*impulse;b.vx+=nx*impulse;b.vy+=ny*impulse;}
+}
+function physics(dt){
+  const all=[];
+  for(const s of subjects){
+    const ts=[...s.twins.values()].filter(t=>t.live);
+    for(const t of ts){
+      if(won && victoryTarget){
+        const {x:tx,y:ty}=victoryTarget;
+        let dx=tx-t.x,dy=ty-t.y,d=Math.max(.001,Math.hypot(dx,dy));
+        let ux=dx/d,uy=dy/d;
+        // Steer around solid papers instead of pushing straight through them.
+        for(const obstacle of subjects){
+          const ox=obstacle.x-t.x,oy=obstacle.y-t.y;
+          const ahead=ox*ux+oy*uy, side=ox*(-uy)+oy*ux;
+          if(ahead>0 && ahead<105 && ahead<d && Math.abs(side)<PAPER_MIN+8){
+            const turn=Math.sign(side)||1;
+            const weight=Math.min(1,(PAPER_MIN+8-Math.abs(side))/18)*Math.min(1,(105-ahead)/45);
+            const angle=-turn*weight*1.35;
+            const c=Math.cos(angle),sn=Math.sin(angle);
+            [ux,uy]=[ux*c-uy*sn,ux*sn+uy*c];
+          }
+        }
+        const speed=Math.min(325,Math.max(0,d)*6),blend=1-Math.exp(-dt*5);
+        t.vx+=(ux*speed-t.vx)*blend;t.vy+=(uy*speed-t.vy)*blend;
+        t.x+=t.vx*dt;t.y+=t.vy*dt;all.push(t);continue;
+      }
+      const dx=t.x-s.x,dy=t.y-s.y,d=Math.max(.001,Math.hypot(dx,dy));
+      // Attraction approaches at a bounded speed, then becomes a radial spring.
+      if(t.phase==='approach' && d<65)t.phase='settled';
+      let radial=t.phase==='approach'?-Math.min(325,Math.max(0,d-R)*6):-Math.max(-180,Math.min(180,(d-R)*8));
+      let fx=dx/d*radial,fy=dy/d*radial;
+      // Mutual repulsion along the ring, with equal and opposite forces.
+      if(t.phase==='settled')for(const u of ts){
+        if(u===t||u.phase!=='settled')continue;
+        const px=t.x-u.x,py=t.y-u.y,dist=Math.max(1,Math.hypot(px,py));
+        const strength=105000/(dist*dist);
+        fx+=px/dist*strength;fy+=py/dist*strength;
+      }
+      // Remove radial component of repulsion to preserve the magnetic radius.
+      if(t.phase==='settled'){
+        const tang=-fx*dy/d+fy*dx/d;
+        fx=dx/d*radial-dy/d*tang;fy=dy/d*radial+dx/d*tang;
+      }
+      const blend=1-Math.exp(-dt*(t.phase==='approach'?5:9));
+      t.vx+=(fx-t.vx)*blend;t.vy+=(fy-t.vy)*blend;
+      t.x+=t.vx*dt;t.y+=t.vy*dt;all.push(t);
+    }
+  }
+  // Iterate collision constraints so incoming dots cannot pass through occupied space.
+  for(let k=0;k<8;k++){
+    for(let i=0;i<all.length;i++)for(let j=i+1;j<all.length;j++)separate(all[i],all[j],DIAM);
+    for(const t of all)for(const s of subjects){
+      let dx=t.x-s.x,dy=t.y-s.y,d=Math.hypot(dx,dy);
+      if(d<PAPER_MIN){if(d<.001){dx=0;dy=1;d=1;}const nx=dx/d,ny=dy/d;t.x=s.x+nx*PAPER_MIN;t.y=s.y+ny*PAPER_MIN;const v=t.vx*nx+t.vy*ny;if(v<0){t.vx-=v*nx;t.vy-=v*ny;}}
+    }
+  }
+  if(won && victoryTarget){
+    // The target absorbs one solid Twin at a time, after collision resolution.
+    let nearest=null,owner=null,best=Infinity;
+    for(const s of subjects)for(const t of s.twins.values()){
+      const d=Math.hypot(t.x-victoryTarget.x,t.y-victoryTarget.y);
+      if(d<10 && d<best){nearest=t;owner=s;best=d;}
+    }
+    if(nearest){nearest.el.remove();owner.twins.delete(nearest.id);}
+    if(!count() && !advanceTimer){
+      // All Subjects remain visible until the final Twin has arrived.
+      for(const s of subjects)s.paper.style.opacity='0';
+      advanceTimer=setTimeout(()=>{advanceTimer=null;newRound()},reduced?1:260);
+    }
+  }
+}
+function animate(){
+  rafId=requestAnimationFrame(animate);
+  const now=performance.now();accumulator+=Math.min(.05,(now-previousFrame)/1000);previousFrame=now;
+  for(const s of subjects)for(const t of s.twins.values()){
+    if(t.live||now<t.release&&!reduced)continue;
+    t.live=true;t.phase='approach';t.x=game.clientWidth/2;t.y=game.clientHeight+28;t.el.style.left=(t.x-s.x)+'px';t.el.style.top=(t.y-s.y)+'px';t.el.classList.add('live');
+    // A tiny deterministic lateral bias breaks perfectly symmetric collisions.
+    t.x+=(t.id%2?1:-1)*.7;
+  }
+  while(accumulator>=1/120){physics(1/120*MOTION_SPEED);accumulator-=1/120;}
+  for(const s of subjects)for(const t of s.twins.values())if(t.live){t.el.style.left=(t.x-s.x)+'px';t.el.style.top=(t.y-s.y)+'px';}
+  tutorial();
+}
+const target=document.querySelector('#target');
+target.addEventListener('click',()=>{
+  if(won||drag||!count()||(teaching&&step!=='confirm'))return;
+  if(subjects.some(s=>[...s.twins.values()].some(t=>!t.live||t.phase==='approach')))return;
+  if(count()!==goal){
+    tutorialErrorUntil=performance.now()+1800;
+    for(const s of subjects) for(const t of s.twins.values()) {t.el.classList.remove('shake'); void t.el.offsetWidth; t.el.classList.add('shake');}
+    return;
+  }
+  won=true; refreshReset(); if(teaching)completeTutorial(); setArrow(false);
+  victoryDeadline=setTimeout(()=>{
+    if(!won)return;
+    for(const s of subjects)s.el.remove();
+    newRound();
+  },5000);
+  const rect=target.getBoundingClientRect();
+  victoryTarget={x:rect.left+rect.width/2,y:rect.top+rect.height/2};
+  for(const s of subjects)for(const t of s.twins.values())t.phase='departing';
+});
+arrow.addEventListener('click',()=>{if(!won&&!teaching)setArrow(!active)});
+insert.addEventListener('pointerdown',e=>{
+  if(won||drag||(!seen&&!teaching)||(teaching&&(transitioning||!['first','second','more'].includes(step))))return; e.preventDefault(); setArrow(false); insert.setPointerCapture(e.pointerId);
+  const rect=insert.getBoundingClientRect();
+  const s=add(rect.left+rect.width/2,rect.top+rect.height/2,true);
+  s.el.classList.add('held');
+  drag={type:'insert',id:e.pointerId,s,dx:e.clientX-s.x,dy:e.clientY-s.y};
+  insert.classList.add('held-insert');
+});
+game.addEventListener('pointermove',e=>{
+  if(!drag||e.pointerId!==drag.id)return;
+  if(drag.type==='insert'){place(drag.s,e.clientX-drag.dx,e.clientY-drag.dy,true)}
+  else {place(drag.s,e.clientX-drag.dx,e.clientY-drag.dy); drag.lastX=e.clientX; drag.lastY=e.clientY;}
+});
+function finish(e,cancel){
+  if(!drag||drag.id!==e.pointerId)return;
+  const d=drag; drag=null;
+  if(d.type==='insert'){
+    insert.classList.remove('held-insert');
+    d.s.el.classList.remove('held');
+    const r=field.getBoundingClientRect();
+    if(cancel||e.clientY>=r.bottom||e.clientY<r.top){d.s.el.remove();subjects=subjects.filter(s=>s!==d.s);update();}
+    else {d.s.committed=true;place(d.s,e.clientX-d.dx,e.clientY-d.dy);refreshReset();if(teaching)showStep(step==='first'?'attract':step==='second'?'secondwait':'morewait');}
+  }
+}
+game.addEventListener('pointerup',e=>finish(e,false));
+game.addEventListener('pointercancel',e=>finish(e,true));
+window.addEventListener('resize',()=>{subjects.forEach(s=>place(s,s.x,s.y,drag?.type==='insert'&&drag.s===s));if(won){const r=target.getBoundingClientRect();victoryTarget={x:r.left+r.width/2,y:r.top+r.height/2};}});
+insert.addEventListener('lostpointercapture',e=>{if(drag?.type==='insert')finish(e,true)});
+function newRound(){
+  resetUnlocked=false;
+  tutorialErrorUntil=0; clearTimeout(victoryDeadline); victoryDeadline=null; clearTimeout(advanceTimer); advanceTimer=null; victoryTarget=null; won=false; field.replaceChildren(); subjects=[]; round++;
+  hue=Math.floor(Math.random()*360); goal=6+Math.floor(Math.random()*15);
+  game.style.setProperty('--tutorialInk',`hsl(${hue} 33% 37%)`);game.style.setProperty('--veilColor',`hsl(${hue} 43% 23%)`);game.style.setProperty('--bg',`hsl(${hue} 34% 94%)`); game.style.setProperty('--target',color(goal)); document.querySelector('meta[name=theme-color]').content=`hsl(${hue} 34% 94%)`;
+  setArrow(false); update();
+}
+newRound();
+animate();
+if(!seen)setTimeout(()=>{if(!subjects.length&&!drag&&!teaching)startTutorial()},reduced?0:900);
+</script>
+<script>
+(()=>{
+ const svg=document.getElementById('glass'), dock=document.getElementById('dock');
+ const paths=[...svg.querySelectorAll('path')];
+ const originals=paths.map(p=>p.getAttribute('d'));
+ function resizeGlass(){
+   const w=dock.clientWidth;
+   if(!w)return;
+   // Preserve original mobile geometry up to 420 CSS px, then only lengthen stems.
+   const center=Math.min(w,420), scale=center/360;
+   const extent=(w/2+64)/scale;
+   const left=180-extent,right=180+extent;
+   svg.setAttribute('viewBox',`${left} 0 ${extent*2} 96`);
+   paths.forEach((p,i)=>p.setAttribute('d',originals[i].replace(/M-64 /g,`M${left} `).replace(/H424/g,`H${right}`).replace(/H-64Z/g,`H${left}Z`)));
+ }
+ resizeGlass();
+ if(typeof ResizeObserver!=='undefined')new ResizeObserver(resizeGlass).observe(dock);
+ window.addEventListener('resize',resizeGlass);
+})();
+</script>
+</body>
+</html>
