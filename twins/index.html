@@ -5,10 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#eee4f2">
 <title>Twins — v0.27</title>
+<link rel="stylesheet" href="../assets/css/styles.css">
+<script src="../assets/js/main.js" defer></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
-body{font-family:system-ui;background:#eee4f2}
+body{font-family:system-ui;line-height:normal;background:#eee4f2}
 #game{position:fixed;inset:0;overflow:hidden;touch-action:none;background:var(--bg);transition:background 900ms;isolation:isolate}
 #field{position:absolute;inset:0 0 calc(118px + env(safe-area-inset-bottom)) 0;touch-action:none}
 #dock{position:absolute;bottom:calc(20px + env(safe-area-inset-bottom));left:0;width:100%;height:88px;display:flex;align-items:center;justify-content:center;gap:clamp(24px, 12vw, 48px);z-index:3;pointer-events:none}
@@ -44,7 +46,11 @@ button{border:0;background:none;padding:0;cursor:pointer;touch-action:none;point
 /* Tutorial overlay; the original game geometry and physics are preserved. */
 #dock{animation:dockEnter .85s cubic-bezier(.2,.8,.2,1) both}
 @keyframes dockEnter{from{transform:translateY(160px);opacity:0}to{transform:translateY(0);opacity:1}}
-#tutorialButton{position:absolute;top:calc(12px + env(safe-area-inset-top));right:18px;height:44px;z-index:4;color:var(--tutorialInk);font:500 11px system-ui;letter-spacing:.16em;background:none;box-shadow:none}
+.twins-site-nav{position:absolute;inset:calc(12px + env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) auto max(12px,env(safe-area-inset-left));z-index:22;display:flex;justify-content:space-between;align-items:center;gap:8px;pointer-events:none}
+.twins-site-nav a,.twins-site-nav button{pointer-events:auto}
+.twins-site-nav .backlink{margin:0;color:var(--tutorialInk);align-items:center;min-height:44px;line-height:1.2}
+.twins-nav-tools{display:flex;align-items:center;gap:clamp(6px,2vw,14px);flex-shrink:0}
+#tutorialButton{height:44px;color:var(--tutorialInk);font:500 11px system-ui;letter-spacing:.16em;background:none;box-shadow:none}
 #veil{position:absolute;inset:0;z-index:20;opacity:0;transition:opacity .42s ease;pointer-events:none;touch-action:none}
 #veil.on{opacity:1;pointer-events:auto}
 #veil svg{width:100%;height:100%;display:block}
@@ -62,7 +68,7 @@ button{border:0;background:none;padding:0;cursor:pointer;touch-action:none;point
 <main id="game" aria-label="Twins, jogo de cores">
   <div id="field"></div>
   <div id="hint" role="status" aria-live="polite"></div>
-  <button id="tutorialButton" aria-label="Repetir tutorial">TUTORIAL</button>
+  <header class="twins-site-nav"><a class="backlink" href="https://cyroborges.com/">← Portfólio de Cyro Borges</a><div class="twins-nav-tools"><button id="tutorialButton" aria-label="Repetir tutorial">TUTORIAL</button><button aria-controls="site-menu" aria-expanded="false" aria-label="Abrir menu" class="menu-toggle" type="button"><span></span></button></div></header>
   <button id="resetButton" aria-label="Limpar o Meio e recomeçar" aria-hidden="true" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/></svg></button>
   <div id="dock">
     <svg id="glass" viewBox="-64 0 488 96" preserveAspectRatio="none">
@@ -100,6 +106,8 @@ button{border:0;background:none;padding:0;cursor:pointer;touch-action:none;point
   </div>
   <div id="veil" aria-label="Continuar tutorial"><svg xmlns="http://www.w3.org/2000/svg"><defs><mask id="spotMask" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%"><rect width="100%" height="100%" fill="white"/><circle id="spot" cx="0" cy="0" r="0" fill="black"/></mask></defs><rect width="100%" height="100%" fill="var(--veilColor)" fill-opacity=".76" mask="url(#spotMask)"/></svg></div>
 </main>
+<div aria-hidden="true" aria-label="Navegação principal" aria-modal="true" class="full-menu" id="site-menu" role="dialog"><div class="full-menu-head"><strong>CYRO BORGES.</strong><button aria-label="Fechar menu" class="menu-toggle menu-close" style="font-size:1.5rem" type="button">×</button></div><nav aria-label="Páginas do portfólio"><a href="../index.html"><span>01</span>Início</a><a href="../tiresias/index.html"><span>02</span>Projeto Tirésias</a><a href="../olhares/index.html"><span>03</span>Olhares</a><a href="../cadernos/index.html"><span>04</span>Cadernos</a><a href="../sobre/index.html"><span>05</span>Sobre</a><div class="menu-games"><a href="../index.html#jogos"><span>06</span>Jogos</a><div class="menu-games-sub"><a href="../jogo/index.html"><span>061</span>Inspeção de Vagões</a><a href="../twins/index.html"><span>062</span>Twins</a></div></div></nav><div class="full-menu-foot"><a href="mailto:cyrovborges@gmail.com">cyrovborges@gmail.com ↗</a></div></div>
+
 <script>
 'use strict';
 const game=document.querySelector('#game'), field=document.querySelector('#field'), insert=document.querySelector('#insert'), arrow=document.querySelector('#arrow'), hint=document.querySelector('#hint');
@@ -117,7 +125,7 @@ function refreshReset(){
  const visible=resetUnlocked&&!teaching&&!won;
  resetButton.classList.toggle('visible',visible);resetButton.disabled=!visible;resetButton.setAttribute('aria-hidden',String(!visible));
 }
-resetButton.addEventListener('click',()=>{if(won||drag||teaching||!resetUnlocked)return;field.replaceChildren();subjects=[];resetUnlocked=false;setArrow(false);update()});
+resetButton.addEventListener('click',()=>{if(won||drag||teaching||!resetUnlocked)return;exitAllSubjects();resetUnlocked=false;setArrow(false);update()});
 const storageKey='twins.tutorial.completed.v1';
 let teaching=false, step='off', tutorialMessage='', textRevision=0, stableSince=0, tutorialErrorUntil=0, displayedStep='off', transitioning=false;
 let seen=false;try{seen=localStorage.getItem(storageKey)==='1'}catch(e){}
@@ -190,14 +198,28 @@ veil.addEventListener('click',e=>{
 tutorialButton.addEventListener('click',startTutorial);
 function bounds(x,y){const r=field.getBoundingClientRect();const m=Math.min(66,r.width/2,r.height/2);return{x:Math.min(r.width-m,Math.max(m,x)),y:Math.min(r.height-m,Math.max(m,y))}}
 function place(s,x,y,free=false){const p=free?{x,y}:bounds(x,y);const prevX=s.x??p.x, prevY=s.y??p.y;s.vx=(p.x-prevX);s.vy=(p.y-prevY);s.x=p.x;s.y=p.y;s.el.style.left=p.x+'px';s.el.style.top=p.y+'px'}
+function exitSubject(subject){
+  if(!subjects.includes(subject))return;
+  subjects=subjects.filter(item=>item!==subject);
+  subject.el.inert=true;
+  subject.el.style.pointerEvents='none';
+  subject.el.style.setProperty('--tone',game.style.getPropertyValue('--tone'));
+  const animation=subject.el.animate(
+    [{transform:'translate(-50%,-50%) scale(1)'},{transform:'translate(-50%,-50%) scale(0)'}],
+    {duration:reduced?1:240,easing:'ease-in-out',fill:'forwards'}
+  );
+  const remove=()=>subject.el.remove();
+  animation.finished.then(remove,remove);
+}
+function exitAllSubjects(){subjects.slice().forEach(exitSubject)}
 function makeTwin(subject,id,index){
   const el=document.createElement('button');
   el.className='twin'; el.setAttribute('aria-label','Gêmeo');
   const t={id,el,x:0,y:0,vx:0,vy:0,live:false,phase:'waiting',release:performance.now()+(70+index*410)/MOTION_SPEED};
   el.addEventListener('click',()=>{
     if(!active||won||!t.live||!subject.twins.has(id)||(teaching&&step!=='erase'))return;
-    el.remove(); subject.twins.delete(id);
-    if(!subject.twins.size){subject.el.remove(); subjects=subjects.filter(a=>a!==subject)}
+    subject.twins.delete(id);
+    if(subject.twins.size)el.remove(); else exitSubject(subject);
     update();
     if(teaching&&step==='erase'&&count()===goal){setArrow(false);showStep('confirm')}
   });
@@ -298,7 +320,7 @@ function physics(dt){
     if(nearest){nearest.el.remove();owner.twins.delete(nearest.id);}
     if(!count() && !advanceTimer){
       // All Subjects remain visible until the final Twin has arrived.
-      for(const s of subjects)s.paper.style.opacity='0';
+      exitAllSubjects();
       advanceTimer=setTimeout(()=>{advanceTimer=null;newRound()},reduced?1:260);
     }
   }
@@ -328,7 +350,7 @@ target.addEventListener('click',()=>{
   won=true; refreshReset(); if(teaching)completeTutorial(); setArrow(false);
   victoryDeadline=setTimeout(()=>{
     if(!won)return;
-    for(const s of subjects)s.el.remove();
+    exitAllSubjects();
     newRound();
   },5000);
   const rect=target.getBoundingClientRect();
@@ -356,7 +378,7 @@ function finish(e,cancel){
     insert.classList.remove('held-insert');
     d.s.el.classList.remove('held');
     const r=field.getBoundingClientRect();
-    if(cancel||e.clientY>=r.bottom||e.clientY<r.top){d.s.el.remove();subjects=subjects.filter(s=>s!==d.s);update();}
+    if(cancel||e.clientY>=r.bottom||e.clientY<r.top){exitSubject(d.s);update();}
     else {d.s.committed=true;place(d.s,e.clientX-d.dx,e.clientY-d.dy);refreshReset();if(teaching)showStep(step==='first'?'attract':step==='second'?'secondwait':'morewait');}
   }
 }
@@ -366,7 +388,7 @@ window.addEventListener('resize',()=>{subjects.forEach(s=>place(s,s.x,s.y,drag?.
 insert.addEventListener('lostpointercapture',e=>{if(drag?.type==='insert')finish(e,true)});
 function newRound(){
   resetUnlocked=false;
-  tutorialErrorUntil=0; clearTimeout(victoryDeadline); victoryDeadline=null; clearTimeout(advanceTimer); advanceTimer=null; victoryTarget=null; won=false; field.replaceChildren(); subjects=[]; round++;
+  tutorialErrorUntil=0; clearTimeout(victoryDeadline); victoryDeadline=null; clearTimeout(advanceTimer); advanceTimer=null; victoryTarget=null; won=false; exitAllSubjects(); round++;
   hue=Math.floor(Math.random()*360); goal=6+Math.floor(Math.random()*15);
   game.style.setProperty('--tutorialInk',`hsl(${hue} 33% 37%)`);game.style.setProperty('--veilColor',`hsl(${hue} 43% 23%)`);game.style.setProperty('--bg',`hsl(${hue} 34% 94%)`); game.style.setProperty('--target',color(goal)); document.querySelector('meta[name=theme-color]').content=`hsl(${hue} 34% 94%)`;
   setArrow(false); update();

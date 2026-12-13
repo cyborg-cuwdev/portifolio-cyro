@@ -582,6 +582,7 @@ function classify(approved) {
 approve.addEventListener('click', () => classify(true));
 reject.addEventListener('click', () => classify(false));
 document.addEventListener('keydown', event => {
+  if (get('site-menu').classList.contains('open')) return;
   if (!active || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
   const key = event.key.toLowerCase();
   if (key === 'a' || key === 'r') classify(key === 'a');

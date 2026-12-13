@@ -225,3 +225,7 @@ kbd { font: inherit; margin-left: 4px; padding: 1px 4px; border: 1px solid curre
 @media (prefers-reduced-motion: reduce) {
   #result-title { animation: none; }
 }
+
+.game-site-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.game-site-nav .backlink { margin-top: 0; }
+.game-site-nav .menu-toggle { flex: 0 0 44px; }
