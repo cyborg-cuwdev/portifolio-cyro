@@ -6,7 +6,7 @@ Versão 1.46. Site estático responsivo (HTML, CSS e JavaScript), pronto para ho
 - Início — apresentação autoral e mosaico fotográfico.
 - Projeto Tirésias — estudo de caso com contexto, origem, funcionalidades, desenvolvimento e seis capturas reais da interface, usando dados de demonstração (dados de dispositivo ocultados nas cópias exibidas).
 - Olhares — galeria das 41 fotografias autorais selecionadas.
-- Cadernos — seis textos autorais aprovados, numerados de 001 a 006.
+- Cadernos — sete textos autorais aprovados, numerados de 001 a 007.
 - Jogo — inspeção de vagões com partidas online e placar global no Supabase. Para testar, sirva o site pela origem HTTP autorizada na função tiresias-jogo.
 - Sobre — apresentação do autor.
 
